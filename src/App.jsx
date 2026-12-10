@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { downloadZip } from 'client-zip'
 import { Icon } from './icons.jsx'
+import { Strip, HeroPreview } from './Strip.jsx'
 
 // ---------- helpers ----------
 const fmtTime = (s) => {
@@ -102,13 +103,13 @@ export default function App() {
     <div className="shell">
       <header className="topbar">
         <a className="brand" href="./" onClick={(e) => { e.preventDefault(); if (!job || job.status?.state !== 'running' || confirm('Stop processing and go back?')) reset() }}>
-          <span className="brand-mark"><Icon name="play" size={14} /></span>Video Processing Studio
+          <span className="brand-mark" aria-hidden="true"><i /><i /><i /></span>Video Processing Studio
         </a>
-        <span className="topbar-note">Everything runs on your device · nothing is uploaded</span>
+        <span className="topbar-note">Runs on your device · nothing is uploaded</span>
       </header>
       <main>
         {!job ? <Home caps={caps} onStart={start} />
-          : !job.status ? <Centered title={<span className="spinner" />} body="Starting the processing engine…" />
+          : !job.status ? <Starting />
           : job.status.state === 'done' && job.files ? <Results st={job.status} files={job.files} onAgain={reset} />
           : <Dashboard st={job.status} onCancel={() => job.worker.postMessage({ type: 'cancel' })} onAgain={reset} />}
       </main>
@@ -134,15 +135,16 @@ function Home({ caps, onStart }) {
   const [error, setError] = useState(null)
   const [drag, setDrag] = useState(false)
   const fileRef = useRef(null)
+  const onGpu = caps.gpu && !new URLSearchParams(window.location.search).has('cpu')
 
   const submitUrl = (e) => {
     e.preventDefault()
     setError(null)
     let u
     try { u = new URL(url.trim()) } catch { setError({ message: 'Paste a full link that starts with https://' }); return }
-    if (!/^https?:$/.test(u.protocol)) { setError({ message: 'Only http and https links are supported.' }); return }
+    if (!/^https?:$/.test(u.protocol)) { setError({ message: 'Only http and https links work' }); return }
     if (/(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|x\.com|twitter\.com|vimeo\.com)$/i.test(u.hostname)) {
-      setError({ message: `${u.hostname} does not allow other websites to download its videos, and this site runs entirely in your browser with no server.`, hint: 'Save the video to your device first (only if you have the right to), then upload the file below.' })
+      setError({ message: `${u.hostname} does not let other websites download its videos`, hint: 'Save the video to your device first, if you have the right to use it, then choose the file below.' })
       return
     }
     onStart({ type: 'url', url: u.href })
@@ -151,81 +153,85 @@ function Home({ caps, onStart }) {
     if (!file) return
     setError(null)
     if (!/^video\//.test(file.type) && !/\.(mp4|m4v|mov|webm|mkv|avi|ts)$/i.test(file.name)) {
-      setError({ message: `${file.name} is not a video file.`, hint: 'Choose an MP4, MOV, WebM or MKV video.' })
+      setError({ message: `${file.name} is not a video file`, hint: 'Choose an MP4, MOV, WebM or MKV video.' })
       return
     }
     onStart({ type: 'upload', file })
   }
 
-  if (!caps.ok) {
-    return (
-      <section className="hero">
-        <h1>Video Processing Studio</h1>
-        <p className="subtitle">Split, clean, and prepare your videos automatically.</p>
-        <div className="alert" role="alert"><Icon name="alert" size={16} />
-          <div><strong>This browser cannot run the studio.</strong>
-            <div className="alert-hint">Missing: {caps.missing.join(', ')}. Use the latest Chrome or Edge on a computer.</div></div>
-        </div>
-      </section>
-    )
-  }
-
   return (
-    <section className="hero">
-      <h1>Video Processing Studio</h1>
-      <p className="subtitle">Split, clean, and prepare your videos automatically.</p>
+    <section className="home">
+      <div className="home-copy">
+        <h1 className="enter" style={{ '--i': 0 }}>Cut one video into ten clean clips</h1>
+        <p className="subtitle enter" style={{ '--i': 1 }}>Women are softly blurred and background music is removed, right in your browser. Nothing is uploaded.</p>
 
-      <form className="url-form" onSubmit={submitUrl}>
-        <div className="url-field">
-          <Icon name="link" size={18} />
-          <input type="text" inputMode="url" placeholder="Paste a direct video link (https://…/video.mp4)" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Video URL" />
-        </div>
-        <button className="btn btn-primary btn-lg"><Icon name="sparkle" size={16} /> Process Video</button>
-      </form>
+        {!caps.ok ? (
+          <div className="alert enter" role="alert" style={{ '--i': 2 }}><Icon name="alert" size={16} />
+            <div><strong>This browser cannot run the studio</strong>
+              <div className="alert-hint">Missing: {caps.missing.join(', ')}. Use the latest Chrome or Edge on a computer.</div></div>
+          </div>
+        ) : (<>
+          <form className="url-form enter" style={{ '--i': 2 }} onSubmit={submitUrl}>
+            <label className="url-field">
+              <Icon name="link" size={16} />
+              <input type="text" inputMode="url" placeholder="Direct video link" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Video URL" />
+            </label>
+            <button className="btn btn-primary btn-lg">Process video</button>
+          </form>
 
-      {error && (
-        <div className="alert" role="alert">
-          <Icon name="alert" size={16} />
-          <div><strong>{error.message}</strong>{error.hint && <div className="alert-hint">{error.hint}</div>}</div>
-        </div>
-      )}
+          {error && (
+            <div className="alert" role="alert">
+              <Icon name="alert" size={16} />
+              <div><strong>{error.message}</strong>{error.hint && <div className="alert-hint">{error.hint}</div>}</div>
+            </div>
+          )}
 
-      <div className={`dropzone ${drag ? 'drag' : ''}`}
-        onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
-        onDragLeave={() => setDrag(false)}
-        onDrop={(e) => { e.preventDefault(); setDrag(false); sendFile(e.dataTransfer.files[0]) }}
-        onClick={() => fileRef.current?.click()}
-        role="button" tabIndex={0}>
-        <input ref={fileRef} type="file" accept="video/*,.mkv,.ts" hidden onChange={(e) => sendFile(e.target.files[0])} />
-        <Icon name="upload" size={18} /><span>Or <u>choose a video file</u> from this device (it never leaves your device)</span>
+          <div className={`dropzone enter ${drag ? 'drag' : ''}`} style={{ '--i': 3 }}
+            onDragOver={(e) => { e.preventDefault(); setDrag(true) }}
+            onDragLeave={() => setDrag(false)}
+            onDrop={(e) => { e.preventDefault(); setDrag(false); sendFile(e.dataTransfer.files[0]) }}
+            onClick={() => fileRef.current?.click()}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileRef.current?.click() } }}
+            role="button" tabIndex={0}>
+            <input ref={fileRef} type="file" accept="video/*,.mkv,.ts" hidden onChange={(e) => sendFile(e.target.files[0])} />
+            <Icon name="upload" size={16} /><span>Or <u>choose a file</u> from this device</span>
+          </div>
+        </>)}
+
+        <p className="legal enter" style={{ '--i': 4 }}>
+          Runs on {onGpu ? 'your GPU' : 'your CPU, several times slower'}. The first run downloads about 280 MB of models once.
+          Links work only if the site allows downloads from other websites. Only process videos you have the right to use.
+        </p>
       </div>
 
-      <ul className="features">
-        <li><Icon name="scissors" size={16} /><span>10 consecutive parts, nothing skipped</span></li>
-        <li><Icon name="eyeoff" size={16} /><span>Women detected, tracked and softly blurred</span></li>
-        <li><Icon name="music" size={16} /><span>Background music removed, speech kept</span></li>
-      </ul>
-      <p className="legal">
-        Runs on {caps.gpu && !new URLSearchParams(window.location.search).has('cpu') ? 'your GPU (WebGPU)' : 'your CPU (no WebGPU, several times slower)'}.
-        The first run downloads about 280 MB of AI models once. Links only work if the site allows downloads from other websites.
-        Only process videos you have the right to use.
-      </p>
+      <div className="home-visual enter" style={{ '--i': 2 }}>
+        <HeroPreview />
+        <ul className="legend">
+          <li><Icon name="scissors" size={16} />10 parts, nothing skipped</li>
+          <li><Icon name="eyeoff" size={16} />Women tracked and blurred</li>
+          <li><Icon name="music" size={16} />Music removed, speech kept</li>
+        </ul>
+      </div>
     </section>
   )
 }
 
-function Centered({ title, body, action }) {
-  return <section className="centered"><h2>{title}</h2><p className="muted">{body}</p>{action}</section>
+function Starting() {
+  return (
+    <section className="starting enter">
+      <Strip scanning />
+      <p className="muted">Starting the processing engine</p>
+    </section>
+  )
 }
 
-const STAGE_ICON = { pending: 'circle', running: null, done: 'check', skipped: 'skip', error: 'x', cancelled: 'x' }
+const STAGE_ICON = { pending: 'circle', done: 'check', skipped: 'skip', error: 'x', cancelled: 'x' }
 
 function Dashboard({ st, onCancel, onAgain }) {
   const [cancelling, setCancelling] = useState(false)
   const pct = Math.round((st.overall_progress || 0) * 1000) / 10
   const current = st.stages.find((s) => s.key === st.current_stage)
   const active = st.state === 'running' || st.state === 'queued'
-  const srcLabel = st.source?.type === 'url' ? st.source.url : `File: ${st.source?.filename || ''}`
 
   useEffect(() => {
     if (!active) return
@@ -236,29 +242,25 @@ function Dashboard({ st, onCancel, onAgain }) {
 
   return (
     <section className="dash">
-      <div className="dash-head">
+      <div className="dash-head enter" style={{ '--i': 0 }}>
         <div className="min0">
-          <div className="eyebrow">{st.state === 'running' ? 'Processing on this device' : st.state === 'cancelled' ? 'Cancelled' : st.state === 'done' ? 'Finishing' : 'Failed'}</div>
-          <h2 className="ellipsis">{st.title || (active ? 'Preparing video' : 'Video')}</h2>
-          <div className="muted ellipsis small">{srcLabel}</div>
+          <div className="eyebrow">{active ? 'Processing on this device' : st.state === 'cancelled' ? 'Cancelled' : st.state === 'done' ? 'Finishing' : 'Stopped'}</div>
+          <h2 className="ellipsis">{st.title || 'Preparing video'}</h2>
         </div>
         {active && (
           <button className="btn btn-ghost" onClick={() => { setCancelling(true); onCancel() }} disabled={cancelling}>
-            {cancelling ? <span className="spinner" /> : <Icon name="x" size={14} />} {cancelling ? 'Cancelling…' : 'Cancel processing'}
+            {cancelling ? <span className="spinner" /> : <Icon name="x" size={16} />} {cancelling ? 'Cancelling' : 'Cancel'}
           </button>
         )}
       </div>
 
-      <div className="card overall">
+      <div className="card overall enter" style={{ '--i': 1 }}>
         <div className="row-between">
-          <div>
-            <div className="big-pct">{pct.toFixed(pct < 10 ? 1 : 0)}%</div>
-            <div className="muted">{current ? current.label : st.state === 'running' ? 'Starting…' : ''}</div>
-          </div>
-          <div className="eta">{st.state === 'running' && (fmtEta(st.eta_seconds) || (current?.eta_seconds != null ? `${current.label}: ${fmtEta(current.eta_seconds)}` : 'Estimating time…'))}</div>
+          <div className="big-pct">{pct.toFixed(pct < 10 ? 1 : 0)}%</div>
+          {active && <div className="eta">{fmtEta(st.eta_seconds) || 'Estimating time'} · keep this tab open</div>}
         </div>
-        <div className="bar bar-lg"><div style={{ width: `${pct}%` }} /></div>
-        {active && <div className="muted small" style={{ marginTop: 10 }}>Keep this tab open until processing finishes.</div>}
+        <div className="bar"><div style={{ transform: `scaleX(${pct / 100})` }} /></div>
+        <Strip clips={st.clips} scanning={active && !st.clips.some((c) => ['blurring', 'exporting'].includes(c.status))} />
       </div>
 
       {(st.state === 'error' || st.state === 'cancelled') && (
@@ -268,69 +270,32 @@ function Dashboard({ st, onCancel, onAgain }) {
             <strong>{st.error}</strong>
             {st.error_hint && <div className="alert-hint">{st.error_hint}</div>}
             <div className="alert-actions">
-              <button className="btn btn-primary btn-sm" onClick={onAgain}>{st.error_hint && /upload/i.test(st.error_hint) ? 'Upload a file instead' : 'Process another video'}</button>
+              <button className="btn btn-primary btn-sm" onClick={onAgain}>{st.error_hint && /upload/i.test(st.error_hint) ? 'Choose a file instead' : 'Process another video'}</button>
             </div>
           </div>
         </div>
       )}
 
-      <div className="dash-grid">
-        <div className="card">
-          <h3>Stages</h3>
-          <ol className="stages">
-            {st.stages.map((s, i) => (
-              <li key={s.key} className={`stage stage-${s.status}`}>
-                <span className="stage-icon">{s.status === 'running' ? <span className="spinner" /> : <Icon name={STAGE_ICON[s.status] || 'circle'} size={14} />}</span>
-                <div className="stage-body min0">
-                  <div className="row-between">
-                    <span className="stage-label">{i + 1}. {s.label}</span>
-                    <span className="muted small">{s.status === 'running' ? `${Math.round(s.progress * 100)}%` : s.status === 'skipped' ? 'skipped' : s.status === 'done' ? 'done' : ''}</span>
-                  </div>
-                  {s.detail && <div className="stage-detail">{s.detail}</div>}
-                  {s.status === 'running' && <div className="bar bar-sm"><div style={{ width: `${s.progress * 100}%` }} /></div>}
-                  {s.status === 'running' && s.eta_seconds != null && <div className="muted small">{fmtEta(s.eta_seconds)}</div>}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
-        <div className="card">
-          <h3>Clips</h3>
-          <ul className="clip-status">
-            {st.clips.map((c) => (
-              <li key={c.index}>
-                <span className="clip-num">{String(c.index).padStart(2, '0')}</span>
-                <span className="min0 grow">
-                  <span className="mono small">{c.filename}</span>
-                  {c.duration != null && <span className="muted small"> · {fmtTime(c.start)}–{fmtTime(c.end)}</span>}
-                </span>
-                <Badge status={c.status} />
-              </li>
-            ))}
-          </ul>
-          {st.video && (
-            <div className="meta small muted">
-              Source: {st.video.width}×{st.video.height} · {Number(st.video.fps_float).toFixed(2)} fps · {fmtTime(st.video.duration)} · {st.video.has_audio ? 'audio' : 'no audio'}
-            </div>
-          )}
-          {st.engine && (
-            <div className="meta small muted">
-              Engine: {st.engine.webgpu ? 'WebGPU available' : 'no WebGPU (CPU only)'}{st.engine.detector ? ` · detection on ${st.engine.detector === 'webgpu' ? 'GPU' : 'CPU'}` : ''}{st.engine.encoder ? ` · ${st.engine.encoder.includes('hardware') ? 'hardware' : 'software'} H.264` : ''}
-            </div>
-          )}
-        </div>
-      </div>
+      <ol className="card stages enter" style={{ '--i': 2 }}>
+        {st.stages.map((s) => (
+          <li key={s.key} className={`stage stage-${s.status}`}>
+            <span className="stage-icon">{s.status === 'running' ? <span className="spinner" /> : <Icon name={STAGE_ICON[s.status] || 'circle'} size={16} />}</span>
+            <span className="stage-label">{s.label}</span>
+            <span className="stage-figure mono">
+              {s.status === 'running' ? `${Math.round(s.progress * 100)}%` : ['done', 'skipped'].includes(s.status) ? (s.detail || (s.status === 'skipped' ? 'Skipped' : '')) : ''}
+            </span>
+            {s.status === 'running' && (
+              <div className="stage-live">
+                {s.detail && <div className="stage-detail">{s.detail}</div>}
+                <div className="bar bar-sm"><div style={{ transform: `scaleX(${s.progress})` }} /></div>
+              </div>
+            )}
+            {s.status === 'error' && s.detail && <div className="stage-live"><div className="stage-detail">{s.detail}</div></div>}
+          </li>
+        ))}
+      </ol>
     </section>
   )
-}
-
-const BADGE = {
-  pending: ['Pending', 'muted'], planned: ['Planned', 'muted'], blurring: ['Blurring', 'live'], blurred: ['Blurred', 'ok-soft'],
-  exporting: ['Exporting', 'live'], exported: ['Exported', 'ok-soft'], verified: ['Ready', 'ok'], failed: ['Failed', 'bad'],
-}
-function Badge({ status }) {
-  const [label, cls] = BADGE[status] || [status, 'muted']
-  return <span className={`badge badge-${cls}`}>{cls === 'live' && <span className="dot" />}{label}</span>
 }
 
 // ---------- results ----------
@@ -351,56 +316,60 @@ function Results({ st, files, onAgain }) {
   }
   return (
     <section className="results">
-      <div className="dash-head">
+      <div className="dash-head enter" style={{ '--i': 0 }}>
         <div className="min0">
-          <div className="eyebrow ok-text"><Icon name="check" size={12} /> All 10 clips verified</div>
+          <div className="eyebrow"><Icon name="check" size={16} /> All 10 clips checked</div>
           <h2 className="ellipsis">{st.title || 'Your clips'}</h2>
-          <div className="muted small">
-            Processed on this device in {fmtTime(st.finished_at - st.started_at)} · {st.video?.width}×{st.video?.height} · {Number(st.video?.fps_float).toFixed(2)} fps · {fmtTime(v.total_duration)} total
+          <div className="muted small mono">
+            Done in {fmtTime(st.finished_at - st.started_at)} · {st.video?.width}×{st.video?.height} · {fmtTime(v.total_duration)} total
           </div>
         </div>
         <div className="actions">
-          <button className="btn btn-primary" onClick={zip} disabled={zipping}>{zipping ? <span className="spinner" /> : <Icon name="download" size={16} />} Download All Clips (ZIP)</button>
-          <button className="btn btn-ghost" onClick={onAgain}><Icon name="plus" size={16} /> Process Another Video</button>
+          <button className="btn btn-primary" onClick={zip} disabled={zipping}>{zipping ? <span className="spinner" /> : <Icon name="download" size={16} />} {zipping ? 'Packing ZIP' : 'Download all (ZIP)'}</button>
+          <button className="btn btn-ghost" onClick={onAgain}><Icon name="plus" size={16} /> Process another video</button>
         </div>
       </div>
 
-      <div className="stats">
-        <Stat icon="users" label="People tracked" value={s.people_tracks ?? 0} />
-        <Stat icon="eyeoff" label="Women blurred" value={s.women_tracks ? `${s.women_tracks} · ${(s.blurred_frames || 0).toLocaleString()} frames` : 'None detected'} />
-        <Stat icon="music" label="Music removed" value={v.music_removed ? (removed != null ? `${Math.round(removed * 100)}% of sound energy` : 'Silent soundtrack') : 'No audio track'} />
-        <Stat icon="check" label="Frames present" value={`${(v.total_frames || 0).toLocaleString()} / ${(v.source_frames || 0).toLocaleString()}`} />
+      <div className="stats enter" style={{ '--i': 1 }}>
+        <Stat label="People tracked" value={(s.people_tracks ?? 0).toLocaleString()} />
+        <Stat label="Women blurred" value={(s.women_tracks ?? 0).toLocaleString()} sub={s.women_tracks ? `${(s.blurred_frames || 0).toLocaleString()} frames` : 'None found'} />
+        <Stat label="Music removed" value={v.music_removed && removed != null ? `${Math.round(removed * 100)}%` : '—'} sub={v.music_removed ? (removed != null ? 'of the sound energy' : 'Silent soundtrack') : 'No audio track'} />
+        <Stat label="Frames present" value={(v.total_frames || 0).toLocaleString()} sub={`of ${(v.source_frames || 0).toLocaleString()} in the source`} />
       </div>
 
       <div className="clip-grid">
-        {st.clips.map((c, i) => (
-          <article className="card clip-card" key={c.index}>
-            <div className="video-wrap">
-              <video src={files[i].url} controls preload="metadata" playsInline />
-            </div>
-            <div className="clip-info">
-              <div className="min0">
-                <div className="clip-title">Part {String(c.index).padStart(2, '0')}</div>
-                <div className="muted small">{fmtTime(c.duration)} · {fmtTime(c.start)}–{fmtTime(c.end)}{c.size_bytes ? ` · ${fmtBytes(c.size_bytes)}` : ''}</div>
-              </div>
-              <Badge status={c.status} />
-            </div>
-            <a className="btn btn-ghost btn-sm btn-block" href={files[i].url} download={c.filename}>
-              <Icon name="download" size={14} /> {c.filename}
-            </a>
-          </article>
-        ))}
+        {st.clips.map((c, i) => <ClipCard key={c.index} c={c} file={files[i]} i={i} />)}
       </div>
-      <p className="legal">Clips are stored only in this browser tab. Download them before closing it.</p>
+      <p className="legal">Clips are kept only in this browser tab. Download them before you close it.</p>
     </section>
   )
 }
 
-function Stat({ icon, label, value }) {
+function ClipCard({ c, file, i }) {
+  const [ready, setReady] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setReady(true), 6000); return () => clearTimeout(t) }, [])
+  return (
+    <article className="card clip-card enter" style={{ '--i': Math.min(i, 5) + 2 }}>
+      <div className={`video-wrap ${ready ? '' : 'loading'}`}>
+        <video src={file.url} controls preload="metadata" playsInline onLoadedData={() => setReady(true)} onError={() => setReady(true)} />
+      </div>
+      <div className="clip-info">
+        <span className="clip-title">Part {String(c.index).padStart(2, '0')}</span>
+        <span className="muted small mono">{fmtTime(c.start)}–{fmtTime(c.end)}{c.size_bytes ? ` · ${fmtBytes(c.size_bytes)}` : ''}</span>
+      </div>
+      <a className="btn btn-ghost btn-sm btn-block" href={file.url} download={c.filename}>
+        <Icon name="download" size={16} /> Download
+      </a>
+    </article>
+  )
+}
+
+function Stat({ label, value, sub }) {
   return (
     <div className="card stat">
-      <Icon name={icon} size={16} />
-      <div><div className="muted small">{label}</div><div className="stat-value">{value}</div></div>
+      <div className="muted small">{label}</div>
+      <div className="stat-value mono">{value}</div>
+      {sub && <div className="muted small">{sub}</div>}
     </div>
   )
 }

@@ -111,7 +111,7 @@ async function runJob(msg, post) {
   // 1-2 access + download ----------------------------------------------------------------------
   let source
   if (msg.source.type === 'url') {
-    st.start('access', 'Requesting the link from this browser')
+    st.start('access', 'Checking the link')
     let res
     try {
       res = await fetch(msg.source.url, { mode: 'cors', redirect: 'follow' })
@@ -124,7 +124,7 @@ async function runJob(msg, post) {
     const total = Number(res.headers.get('content-length')) || 0
     const name = decodeURIComponent(new URL(res.url).pathname.split('/').pop() || 'video.mp4')
     st.data.title = name
-    st.done('access', `Found ${name}${total ? ` (${fmtB(total)})` : ''}`)
+    st.done('access', total ? fmtB(total) : 'Found')
     st.start('download', 'Starting download')
     const ext = (name.match(/\.[a-z0-9]{2,4}$/i) || ['.mp4'])[0].toLowerCase()
     const h = await syncWriter(dir, `source${ext}`)
@@ -140,15 +140,15 @@ async function runJob(msg, post) {
     h.flush(); h.close()
     if (!got) throw new JobFailed('The download was empty.', UPLOAD_HINT)
     source = await getFile(dir, `source${ext}`)
-    st.done('download', `Downloaded ${fmtB(got)}`)
+    st.done('download', fmtB(got))
   } else {
     source = msg.source.file
-    st.skip('access', 'Local file, no link to access')
-    st.skip('download', `File read from your device (${fmtB(source.size)}); nothing is uploaded`)
+    st.skip('access', 'Local file')
+    st.skip('download', fmtB(source.size))
   }
 
   // 3 analyze ---------------------------------------------------------------------------------
-  st.start('analyze', 'Reading the video index')
+  st.start('analyze', 'Reading the video')
   let meta = null
   const isMp4 = async (f) => {
     const head = new Uint8Array(await f.slice(4, 8).arrayBuffer())
@@ -158,7 +158,7 @@ async function runJob(msg, post) {
     try { meta = await openMp4(source) } catch { meta = null }
   }
   if (!meta || meta.fragmented) {
-    st.progress('analyze', 0.1, 'Converting the container to MP4 with FFmpeg (no re-encode)')
+    st.progress('analyze', 0.1, 'Converting to MP4')
     await ff.mount('/src', [source])
     try {
       await ff.run(['-i', `/src/${source.name}`, '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', '/remux.mp4'])
@@ -174,11 +174,11 @@ async function runJob(msg, post) {
   let cfg = decoderConfig(meta)
   let support = await VideoDecoder.isConfigSupported(cfg).catch(() => ({ supported: false }))
   if (!support.supported) {
-    st.progress('analyze', 0.2, `This browser cannot decode ${meta.codec}; converting to H.264 with FFmpeg (slow)`)
+    st.progress('analyze', 0.2, `Converting ${meta.codec} to H.264 (slow)`)
     await ff.mount('/src', [source])
     try {
       await ff.run(['-i', `/src/${source.name}`, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-c:a', 'copy', '-movflags', '+faststart', '/tx.mp4'],
-        (p) => st.progress('analyze', 0.2 + 0.7 * Math.max(0, Math.min(1, p)), `Converting to H.264 with FFmpeg: ${Math.round(p * 100)}%`))
+        (p) => st.progress('analyze', 0.2 + 0.7 * Math.max(0, Math.min(1, p)), `Converting to H.264 · ${Math.round(p * 100)}%`))
     } finally { await ff.unmount('/src') }
     const data = await ff.readAndDelete('/tx.mp4')
     const h = await syncWriter(dir, 'source_h264.mp4'); h.write(data, { at: 0 }); h.flush(); h.close()
@@ -202,7 +202,7 @@ async function runJob(msg, post) {
   const H = rot === 90 || rot === 270 ? meta.codedWidth : meta.codedHeight
   const vBytes = meta.samples.reduce((a, s) => a + s.size, 0)
   st.data.video = { width: W, height: H, fps_float: fps, duration: durUs / 1e6, frames: N, codec: meta.codec, has_audio: !!meta.audio, rotation: rot, size_bytes: source.size }
-  st.done('analyze', `${W}x${H} at ${fps.toFixed(3)} fps, ${N.toLocaleString()} frames, ${fmtT(durUs / 1e6)}, ${meta.audio ? 'with' : 'no'} audio (${meta.codec})`)
+  st.done('analyze', `${W}×${H} · ${fmtT(durUs / 1e6)}`)
 
   // 4 split -----------------------------------------------------------------------------------
   st.start('split')
@@ -214,13 +214,13 @@ async function runJob(msg, post) {
       frames: bounds[i + 1] - bounds[i], frame_start: bounds[i], frame_end: bounds[i + 1], status: 'planned',
     })
   }
-  st.done('split', `10 consecutive parts of about ${fmtT(durUs / 1e6 / NUM_PARTS)} (${bounds[1].toLocaleString()} frames each), no gaps, no overlaps`)
+  st.done('split', `10 × ${fmtT(durUs / 1e6 / NUM_PARTS)}`)
 
   // 5 detect ----------------------------------------------------------------------------------
-  st.start('detect', 'Loading AI models (downloaded once, then cached on this device)')
+  st.start('detect', 'Loading AI models')
   const ort = await getOrt()
-  const yoloBytes = await loadModel('yolo11n-seg', (p, size) => st.progress('detect', 0, `Downloading person model: ${Math.round(p * 100)}% of ${fmtB(size)} (once)`))
-  const clipBytes = await loadModel('clip_vision_w8', (p, size) => st.progress('detect', 0, `Downloading classifier model: ${Math.round(p * 100)}% of ${fmtB(size)} (once)`))
+  const yoloBytes = await loadModel('yolo11n-seg', (p, size) => st.progress('detect', 0, `Downloading person model · ${Math.round(p * 100)}% of ${fmtB(size)}`))
+  const clipBytes = await loadModel('clip_vision_w8', (p, size) => st.progress('detect', 0, `Downloading classifier model · ${Math.round(p * 100)}% of ${fmtB(size)}`))
   const classes = await (await fetch(siteUrl('models/clip_classes.json'))).json()
   st.progress('detect', 0, 'Starting the AI engine')
   const yolo = new Yolo(await createSession(yoloBytes, gpu), ort)
@@ -240,7 +240,6 @@ async function runJob(msg, post) {
   let shot = 0, cuts = 0, analysed = 0
   const nAn = Math.ceil(N / stride)
   st.progress('detect', 0, 'Analysing the first frames')
-  const t0 = performance.now()
   const decoded = await decodeAll(source, meta, async (frame, idx) => {
     if (idx % stride !== 0) return
     checkCancel()
@@ -259,8 +258,7 @@ async function runJob(msg, post) {
     }
     analysed++
     if (analysed % 3 === 0) {
-      const rate = analysed / ((performance.now() - t0) / 1000)
-      st.progress('detect', Math.min(0.99, analysed / nAn), `Analysed ${analysed.toLocaleString()} of ${nAn.toLocaleString()} frames (${rate.toFixed(1)}/s), ${tracks.size} people tracked`)
+      st.progress('detect', Math.min(0.99, analysed / nAn), `${analysed.toLocaleString()} of ${nAn.toLocaleString()} frames · ${tracks.size} people`)
     }
   }, { checkCancel })
   await voter.flush()
@@ -269,7 +267,7 @@ async function runJob(msg, post) {
   const women = Object.values(decisions).filter((d) => d.blurred_detections > 0).length
   st.data.summary = { people_tracks: tracks.size, women_tracks: women, analysis_stride: stride, shot_cuts: cuts, tracks: decisions }
   await yolo.s.release?.(); await voter.s.release?.()
-  st.done('detect', `${tracks.size} people tracked across ${cuts + 1} shots, ${women} classified as women (checked every ${stride} frame${stride > 1 ? 's' : ''})`)
+  st.done('detect', `${tracks.size} people · ${women} women`)
 
   // 6 blur + encode the 10 video parts -----------------------------------------------------------
   st.start('blur', 'Preparing the encoder')
@@ -299,7 +297,6 @@ async function runJob(msg, post) {
     if (encErr) throw new JobFailed(`Video encoding failed: ${encErr.message || encErr}`)
     st.clip(p).status = 'blurred'
   }
-  const t1 = performance.now()
   const rendered = await decodeAll(source, meta, async (frame, idx) => {
     checkCancel()
     while (idx >= bounds[part + 1]) {
@@ -317,22 +314,21 @@ async function runJob(msg, post) {
     while (enc.encodeQueueSize > 6) await new Promise((r) => setTimeout(r, 2))
     if (encErr) throw new JobFailed(`Video encoding failed: ${encErr.message || encErr}`)
     if (idx % 5 === 0) {
-      const rate = (idx + 1) / ((performance.now() - t1) / 1000)
-      st.progress('blur', Math.min(0.99, (idx + 1) / N), `Part ${part + 1}/10 - frame ${(idx + 1).toLocaleString()} of ${N.toLocaleString()} (${rate.toFixed(0)}/s)`)
+      st.progress('blur', Math.min(0.99, (idx + 1) / N), `Part ${part + 1} of 10 · frame ${(idx + 1).toLocaleString()} of ${N.toLocaleString()}`)
     }
   }, { checkCancel })
   if (enc) await closePart(part)
   if (rendered !== N) throw new JobFailed(`Rendered ${rendered} frames but expected ${N}.`)
   st.data.summary.blurred_frames = blurredTotal
-  st.done('blur', (women ? `Blur applied on ${blurredTotal.toLocaleString()} frames` : 'No women detected, so no blur was needed') + '; 10 video parts encoded')
+  st.done('blur', women ? `${blurredTotal.toLocaleString()} frames` : 'No women found')
 
   // 7 music removal ----------------------------------------------------------------------------
   const totalSamples = Math.round((durUs / 1e6) * SR)
   const partSamples = partStartUs.map((us) => Math.min(totalSamples, Math.round((us / 1e6) * SR)))
   let hasAudio = !!meta.audio
   if (hasAudio) {
-    st.start('music', 'Loading the speech separation model (downloaded once, then cached)')
-    const demBytes = await loadModel('htdemucs_vocals', (p, size) => st.progress('music', 0, `Downloading Demucs: ${Math.round(p * 100)}% of ${fmtB(size)} (once)`))
+    st.start('music', 'Loading the speech model')
+    const demBytes = await loadModel('htdemucs_vocals', (p, size) => st.progress('music', 0, `Downloading speech model · ${Math.round(p * 100)}% of ${fmtB(size)}`))
     const demSession = await createSession(demBytes, gpu)
     st.data.engine.demucs = demSession.__ep
     const demucs = new Demucs(demSession, ort)
@@ -365,7 +361,6 @@ async function runJob(msg, post) {
     let wav = new WavWriter(await syncWriter(dir, 'audio_00.wav'))
     let written = 0, eIn = 0, eOut = 0
     const origFor = async (start, n) => read(start, n)
-    const tm = performance.now()
     await separateStream({
       demucs, totalSamples, read, checkCancel,
       emit: async (L, R) => {
@@ -383,8 +378,7 @@ async function runJob(msg, post) {
         }
       },
       onProgress: (frac, done) => {
-        const speed = done / SR / ((performance.now() - tm) / 1000)
-        st.progress('music', Math.min(0.99, frac), `Separated ${fmtT(done / SR)} of ${fmtT(totalSamples / SR)} (${speed.toFixed(2)}x real time)`)
+        st.progress('music', Math.min(0.99, frac), `${fmtT(done / SR)} of ${fmtT(totalSamples / SR)}`)
       },
     })
     wav.close()
@@ -393,10 +387,9 @@ async function runJob(msg, post) {
     await demSession.release?.()
     const ratio = eIn > 0 ? 1 - eOut / eIn : null
     st.data.summary.audio = { model: 'htdemucs (vocals)', device: demSession.__ep, seconds: totalSamples / SR, removed_energy_ratio: ratio }
-    st.done('music', `Separated with Demucs on ${demSession.__ep === 'webgpu' ? 'the GPU (WebGPU)' : 'the CPU (WebAssembly)'}; ` +
-      (ratio === null ? 'the soundtrack is silent, so there was no music to remove' : `${Math.round(ratio * 100)}% of the sound energy was music/background and was removed`))
+    st.done('music', ratio === null ? 'Silent soundtrack' : `${Math.round(ratio * 100)}% removed`)
   } else {
-    st.skip('music', 'The video has no audio track')
+    st.skip('music', 'No audio')
   }
 
   // 8 export ----------------------------------------------------------------------------------
@@ -417,9 +410,9 @@ async function runJob(msg, post) {
     const data = await ff.readAndDelete('/out.mp4')
     const h = await syncWriter(dir, partName(i)); h.write(data, { at: 0 }); h.flush(); h.close()
     c.status = 'exported'
-    st.progress('export', (i + 1) / NUM_PARTS, `Exported ${partName(i)}`)
+    st.progress('export', (i + 1) / NUM_PARTS, `${partName(i)}`)
   }
-  st.done('export', '10 MP4 files written')
+  st.done('export', '10 files')
 
   // 9 verify ----------------------------------------------------------------------------------
   st.start('verify')
@@ -447,7 +440,7 @@ async function runJob(msg, post) {
       problems.push(`${partName(i)}: ${e.message}`); ok = false
     }
     c.status = ok ? 'verified' : 'failed'
-    st.progress('verify', (i + 1) / NUM_PARTS, `Checked ${partName(i)}`)
+    st.progress('verify', (i + 1) / NUM_PARTS, `${partName(i)}`)
   }
   if (totalFrames !== N) problems.push(`Parts hold ${totalFrames} frames; the source has ${N}`)
   st.data.verification = {
@@ -455,7 +448,7 @@ async function runJob(msg, post) {
     total_duration: totalDur, source_duration: durUs / 1e6, blur_applied: women > 0, music_removed: hasAudio,
   }
   if (problems.length) throw new JobFailed('Verification failed: ' + problems.slice(0, 5).join('; '))
-  st.done('verify', `All 10 clips decode, ${totalFrames.toLocaleString()} of ${N.toLocaleString()} frames present, no footage missing`)
+  st.done('verify', `${totalFrames.toLocaleString()} of ${N.toLocaleString()} frames`)
 
   // clean up temporary files, keep the 10 clips
   for await (const name of dir.keys()) if (!/^Part_\d\d\.mp4$/.test(name)) await remove(dir, name)
