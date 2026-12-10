@@ -267,7 +267,7 @@ async function runJob(msg, post) {
   const women = Object.values(decisions).filter((d) => d.blurred_detections > 0).length
   st.data.summary = { people_tracks: tracks.size, women_tracks: women, analysis_stride: stride, shot_cuts: cuts, tracks: decisions }
   await yolo.s.release?.(); await voter.s.release?.()
-  st.done('detect', `${tracks.size} people · ${women} women`)
+  st.done('detect', `${tracks.size} people · ${women} to blur`)
 
   // 6 blur + encode the 10 video parts -----------------------------------------------------------
   st.start('blur', 'Preparing the encoder')
@@ -320,15 +320,15 @@ async function runJob(msg, post) {
   if (enc) await closePart(part)
   if (rendered !== N) throw new JobFailed(`Rendered ${rendered} frames but expected ${N}.`)
   st.data.summary.blurred_frames = blurredTotal
-  st.done('blur', women ? `${blurredTotal.toLocaleString()} frames` : 'No women found')
+  st.done('blur', women ? `${blurredTotal.toLocaleString()} frames` : 'Nothing to blur')
 
   // 7 music removal ----------------------------------------------------------------------------
   const totalSamples = Math.round((durUs / 1e6) * SR)
   const partSamples = partStartUs.map((us) => Math.min(totalSamples, Math.round((us / 1e6) * SR)))
   let hasAudio = !!meta.audio
   if (hasAudio) {
-    st.start('music', 'Loading the speech model')
-    const demBytes = await loadModel('htdemucs_vocals', (p, size) => st.progress('music', 0, `Downloading speech model · ${Math.round(p * 100)}% of ${fmtB(size)}`))
+    st.start('music', 'Loading the audio model')
+    const demBytes = await loadModel('htdemucs_vocals', (p, size) => st.progress('music', 0, `Downloading audio model · ${Math.round(p * 100)}% of ${fmtB(size)}`))
     const demSession = await createSession(demBytes, gpu)
     st.data.engine.demucs = demSession.__ep
     const demucs = new Demucs(demSession, ort)
@@ -387,7 +387,7 @@ async function runJob(msg, post) {
     await demSession.release?.()
     const ratio = eIn > 0 ? 1 - eOut / eIn : null
     st.data.summary.audio = { model: 'htdemucs (vocals)', device: demSession.__ep, seconds: totalSamples / SR, removed_energy_ratio: ratio }
-    st.done('music', ratio === null ? 'Silent soundtrack' : `${Math.round(ratio * 100)}% removed`)
+    st.done('music', ratio === null ? 'Silent audio' : 'Cleaned')
   } else {
     st.skip('music', 'No audio')
   }

@@ -144,7 +144,7 @@ h1, h2, h3 { margin: 0; font-weight: 500; }
 
 /* results */
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .stat { display: grid; gap: 4px; align-content: start; }
 .stat-value { font-size: 28px; line-height: 1.15; font-weight: 500; margin: 4px 0 0; }
 .clip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }

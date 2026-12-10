@@ -5,9 +5,9 @@ export const STAGES = [
   ['download', 'Downloading video', 6],
   ['analyze', 'Analyzing footage', 3],
   ['split', 'Splitting into 10 parts', 1],
-  ['detect', 'Detecting and tracking women', 38],
+  ['detect', 'Finding people', 38],
   ['blur', 'Applying feathered blur', 25],
-  ['music', 'Removing background music', 20],
+  ['music', 'Cleaning the audio', 20],
   ['export', 'Exporting clips', 4],
   ['verify', 'Verifying final files', 2],
 ]

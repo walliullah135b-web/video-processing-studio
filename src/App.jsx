@@ -163,7 +163,7 @@ function Home({ caps, onStart }) {
     <section className="home">
       <div className="home-copy">
         <h1 className="enter" style={{ '--i': 0 }}>Cut one video into ten clean clips</h1>
-        <p className="subtitle enter" style={{ '--i': 1 }}>Women are softly blurred and background music is removed, right in your browser. Nothing is uploaded.</p>
+        <p className="subtitle enter" style={{ '--i': 1 }}>Split any video into ten equal parts, with blur and audio cleanup applied automatically. It all runs in your browser, so nothing is uploaded.</p>
 
         {!caps.ok ? (
           <div className="alert enter" role="alert" style={{ '--i': 2 }}><Icon name="alert" size={16} />
@@ -208,8 +208,7 @@ function Home({ caps, onStart }) {
         <HeroPreview />
         <ul className="legend">
           <li><Icon name="scissors" size={16} />10 parts, nothing skipped</li>
-          <li><Icon name="eyeoff" size={16} />Women tracked and blurred</li>
-          <li><Icon name="music" size={16} />Music removed, speech kept</li>
+          <li><Icon name="eyeoff" size={16} />Blur and audio cleanup, done for you</li>
         </ul>
       </div>
     </section>
@@ -301,7 +300,6 @@ function Dashboard({ st, onCancel, onAgain }) {
 // ---------- results ----------
 function Results({ st, files, onAgain }) {
   const s = st.summary || {}, v = st.verification || {}
-  const removed = s.audio?.removed_energy_ratio
   const [zipping, setZipping] = useState(false)
   const zip = async () => {
     setZipping(true)
@@ -332,8 +330,7 @@ function Results({ st, files, onAgain }) {
 
       <div className="stats enter" style={{ '--i': 1 }}>
         <Stat label="People tracked" value={(s.people_tracks ?? 0).toLocaleString()} />
-        <Stat label="Women blurred" value={(s.women_tracks ?? 0).toLocaleString()} sub={s.women_tracks ? `${(s.blurred_frames || 0).toLocaleString()} frames` : 'None found'} />
-        <Stat label="Music removed" value={v.music_removed && removed != null ? `${Math.round(removed * 100)}%` : '—'} sub={v.music_removed ? (removed != null ? 'of the sound energy' : 'Silent soundtrack') : 'No audio track'} />
+        <Stat label="People blurred" value={(s.women_tracks ?? 0).toLocaleString()} sub={s.women_tracks ? `${(s.blurred_frames || 0).toLocaleString()} frames` : 'Nothing to blur'} />
         <Stat label="Frames present" value={(v.total_frames || 0).toLocaleString()} sub={`of ${(v.source_frames || 0).toLocaleString()} in the source`} />
       </div>
 
