@@ -1,0 +1,29 @@
+{
+  "clip_vision_w8": {
+    "size": 96073079,
+    "sha256": "fdd8624bde748a56e462b16134e26cd37ca06852f40b12344992e520a8ed4fc8",
+    "parts": [
+      "clip_vision_w8.onnx.part0",
+      "clip_vision_w8.onnx.part1",
+      "clip_vision_w8.onnx.part2"
+    ]
+  },
+  "htdemucs_vocals": {
+    "size": 174268652,
+    "sha256": "f69b770056335369a036e2fec5c33c2c288754a3962d3ccd12c49194057febf7",
+    "parts": [
+      "htdemucs_vocals.onnx.part0",
+      "htdemucs_vocals.onnx.part1",
+      "htdemucs_vocals.onnx.part2",
+      "htdemucs_vocals.onnx.part3",
+      "htdemucs_vocals.onnx.part4"
+    ]
+  },
+  "yolo11n-seg": {
+    "size": 11763774,
+    "sha256": "8e88cd0b3392f285638f1fdca1ebe133d4b7a62e808ee3785bdfcd08bc4d321e",
+    "parts": [
+      "yolo11n-seg.onnx.part0"
+    ]
+  }
+}

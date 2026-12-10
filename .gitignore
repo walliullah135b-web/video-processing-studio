@@ -1,0 +1,14 @@
+node_modules/
+dist/
+# generated at build time from node_modules
+public/vendor/
+# full-size model files (the site uses the chunked copies in public/models/)
+model-src/
+# local test footage and outputs: never published
+test-media/
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+.DS_Store
